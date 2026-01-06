@@ -1,0 +1,21 @@
+# nnU-Net Inference Pipeline Requirements
+
+# nnU-Net v2
+nnunetv2
+
+# Medical imaging libraries
+SimpleITK>=2.2.0
+pydicom>=2.3.0
+nibabel>=4.0.0
+
+# Deep learning
+torch>=2.0.0
+torchvision>=0.15.0
+
+# Scientific computing
+numpy>=1.23.0
+scipy>=1.9.0
+
+# Utilities
+tqdm>=4.64.0
+scikit-image>=0.19.0
