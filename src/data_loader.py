@@ -78,6 +78,11 @@ class DICOMPreprocessor:
         for series_dir in series_dirs:
             series_name = series_dir.name
 
+            # Skip Dixon Quant series
+            if 'dixon' in series_name.lower() and 'quant' in series_name.lower():
+                logger.info(f"  Skipping Dixon Quant series: {series_name}")
+                continue
+
             # Load DICOM series
             image = self.load_dicom_series(series_dir)
 

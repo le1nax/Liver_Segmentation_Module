@@ -8,11 +8,12 @@ segmentation predictions.
 import numpy as np
 import matplotlib.pyplot as plt
 import matplotlib.colors as mcolors
-from matplotlib.widgets import Slider, TextBox
+from matplotlib.widgets import Slider
 import nibabel as nib
 from pathlib import Path
 from typing import Optional, Tuple
 import logging
+import tifffile
 
 logger = logging.getLogger(__name__)
 
@@ -58,6 +59,38 @@ class InferenceVisualizer:
         data = img.get_fdata()
         return data
 
+    def save_as_tiff(self, data: np.ndarray, output_path: Path) -> Path:
+        """
+        Save 3D numpy array as TIFF stack
+
+        Args:
+            data: 3D numpy array
+            output_path: Path to save TIFF file
+
+        Returns:
+            Path to saved TIFF file
+        """
+        # Ensure output directory exists
+        output_path.parent.mkdir(parents=True, exist_ok=True)
+
+        # Save as TIFF
+        tifffile.imwrite(str(output_path), data.astype(np.float32))
+        logger.info(f"Saved TIFF: {output_path}")
+
+        return output_path
+
+    def load_tiff(self, tiff_path: Path) -> np.ndarray:
+        """
+        Load TIFF stack
+
+        Args:
+            tiff_path: Path to TIFF file
+
+        Returns:
+            3D numpy array
+        """
+        return tifffile.imread(str(tiff_path))
+
     def show_results(self):
         """
         Show interactive visualization of all results
@@ -66,8 +99,7 @@ class InferenceVisualizer:
             logger.error("No preprocessed images found")
             return
 
-        # Load all images
-        images_list = []
+        # Process each series separately
         for img_file in self.image_files:
             # Find corresponding prediction
             pred_file = None
@@ -82,7 +114,8 @@ class InferenceVisualizer:
                 logger.warning(f"No prediction found for {img_file.name}")
                 continue
 
-            # Load images
+            # Load images from NIfTI
+            logger.info(f"Loading NIfTI files for {base_name}")
             src_image = self.load_nifti(img_file)
             pred_image = self.load_nifti(pred_file)
 
@@ -90,78 +123,74 @@ class InferenceVisualizer:
                 logger.warning(f"Shape mismatch: {img_file.name} vs {pred_file.name}")
                 continue
 
-            images_list.append({
-                'source': src_image,
-                'prediction': pred_image,
-                'name': img_file.stem.replace('_0000.nii', '')
-            })
+            # Convert to TIFF
+            tiff_output_dir = self.segmentation_dir.parent.parent / "tiff_exports"
+            t2_tiff_path = tiff_output_dir / f"{base_name}_t2.tiff"
+            seg_tiff_path = tiff_output_dir / f"{base_name}_seg.tiff"
 
-        if not images_list:
-            logger.error("No valid image-prediction pairs found")
-            return
+            logger.info(f"Converting to TIFF format...")
+            self.save_as_tiff(src_image, t2_tiff_path)
+            self.save_as_tiff(pred_image, seg_tiff_path)
 
-        # Stack images
-        source_images = np.stack([item['source'] for item in images_list])
-        predicted_images = np.stack([item['prediction'] for item in images_list])
-        names = [item['name'] for item in images_list]
+            # Visualize (pass paths, not loaded arrays)
+            self._visualize_tiff_stacks(t2_tiff_path, seg_tiff_path, base_name)
 
-        # Create interactive plot
-        self._create_interactive_plot(source_images, predicted_images, names)
-
-    def _create_interactive_plot(
+    def _visualize_tiff_stacks(
         self,
-        source_images: np.ndarray,
-        predicted_images: np.ndarray,
-        names: list
+        t2_tiff_path: Path,
+        seg_tiff_path: Path,
+        series_name: str
     ):
         """
-        Create interactive matplotlib plot
+        Create interactive matplotlib visualization from TIFF files
 
         Args:
-            source_images: Array of source images (n_series, x, y, z)
-            predicted_images: Array of predictions (n_series, x, y, z)
-            names: List of series names
+            t2_tiff_path: Path to T2 TIFF file
+            seg_tiff_path: Path to segmentation TIFF file
+            series_name: Name of the series
         """
-        num_series = source_images.shape[0]
+        logger.info("Loading TIFF files for visualization...")
 
-        # Transpose to get (n_series, z, y, x) for easier slicing
-        source_images = np.transpose(source_images, (0, 3, 2, 1))
-        predicted_images = np.transpose(predicted_images, (0, 3, 2, 1))
+        # Load TIFFs
+        t2_stack = self.load_tiff(t2_tiff_path)
+        seg_stack = self.load_tiff(seg_tiff_path)
 
-        num_slices = source_images.shape[1]
+        logger.info(f"T2 shape: {t2_stack.shape}, Seg shape: {seg_stack.shape}")
 
-        # Initial state
-        series_idx = 0
+        # Transpose to get (z, y, x) for easier slicing
+        t2_stack = np.transpose(t2_stack, (2, 1, 0))
+        seg_stack = np.transpose(seg_stack, (2, 1, 0))
+
+        num_slices = t2_stack.shape[0]
         slice_idx = num_slices // 2
-        state = {'series_idx': series_idx, 'slice_idx': slice_idx}
 
         # Normalization
         norm = mcolors.Normalize(
-            vmin=np.percentile(source_images[series_idx, slice_idx], 1),
-            vmax=np.percentile(source_images[series_idx, slice_idx], 99)
+            vmin=np.percentile(t2_stack[slice_idx], 1),
+            vmax=np.percentile(t2_stack[slice_idx], 99)
         )
         mask_norm = mcolors.Normalize(vmin=0, vmax=1)
 
         # Create figure
         fig, axes = plt.subplots(3, 1, figsize=(15, 12))
-        fig.suptitle(f'Patient: {self.patient_id}', fontsize=16, fontweight='bold')
+        fig.suptitle(f'Patient: {self.patient_id} - {series_name}', fontsize=16, fontweight='bold')
 
         # Plot initial images
         im_input = axes[0].imshow(
-            source_images[series_idx, slice_idx],
+            t2_stack[slice_idx],
             norm=norm,
             cmap='gray',
             interpolation='nearest'
         )
 
         im_overlay_input = axes[1].imshow(
-            source_images[series_idx, slice_idx],
+            t2_stack[slice_idx],
             norm=norm,
             cmap='gray',
             interpolation='nearest'
         )
         im_overlay_pred = axes[1].imshow(
-            predicted_images[series_idx, slice_idx],
+            seg_stack[slice_idx],
             norm=mask_norm,
             alpha=0.5,
             cmap='Reds',
@@ -169,15 +198,15 @@ class InferenceVisualizer:
         )
 
         im_pred = axes[2].imshow(
-            predicted_images[series_idx, slice_idx],
+            seg_stack[slice_idx],
             cmap='Reds',
             norm=mask_norm,
             interpolation='nearest'
         )
 
         # Set titles
-        axes[0].set_title(f'Original Image (Series={series_idx}: {names[series_idx]}, Slice={slice_idx}/{num_slices})')
-        axes[1].set_title('Overlay: Image + Segmentation')
+        axes[0].set_title(f'T2 Image (Slice {slice_idx}/{num_slices})')
+        axes[1].set_title('Overlay: T2 + Segmentation')
         axes[2].set_title('Segmentation Only')
 
         for ax in axes:
@@ -192,63 +221,28 @@ class InferenceVisualizer:
         slider = Slider(ax_slider, 'Slice', 0, num_slices - 1, valinit=slice_idx, valstep=1)
 
         def update(val):
-            state['slice_idx'] = int(slider.val)
-            slice_idx = state['slice_idx']
-            series_idx = state['series_idx']
+            slice_idx = int(slider.val)
 
             # Update normalization for current slice
             norm_updated = mcolors.Normalize(
-                vmin=np.percentile(source_images[series_idx, slice_idx], 1),
-                vmax=np.percentile(source_images[series_idx, slice_idx], 99)
+                vmin=np.percentile(t2_stack[slice_idx], 1),
+                vmax=np.percentile(t2_stack[slice_idx], 99)
             )
 
-            im_input.set_data(source_images[series_idx, slice_idx])
+            im_input.set_data(t2_stack[slice_idx])
             im_input.set_norm(norm_updated)
 
-            im_overlay_input.set_data(source_images[series_idx, slice_idx])
+            im_overlay_input.set_data(t2_stack[slice_idx])
             im_overlay_input.set_norm(norm_updated)
 
-            im_overlay_pred.set_data(predicted_images[series_idx, slice_idx])
-            im_pred.set_data(predicted_images[series_idx, slice_idx])
+            im_overlay_pred.set_data(seg_stack[slice_idx])
+            im_pred.set_data(seg_stack[slice_idx])
 
-            axes[0].set_title(f'Original Image (Series={series_idx}: {names[series_idx]}, Slice={slice_idx}/{num_slices})')
+            axes[0].set_title(f'T2 Image (Slice {slice_idx}/{num_slices})')
 
             fig.canvas.draw_idle()
 
         slider.on_changed(update)
-
-        # Series selector (if multiple series)
-        if num_series > 1:
-            ax_series_textbox = plt.axes([0.4, 0.92, 0.15, 0.03])
-            text_box_series = TextBox(ax_series_textbox, 'Series Index:', initial='0')
-
-            def on_series_submit(text):
-                try:
-                    series_idx = int(text)
-                    if series_idx < 0 or series_idx >= num_series:
-                        print(f"Invalid series index: {series_idx}. Please enter 0-{num_series - 1}.")
-                        return
-
-                    state['series_idx'] = series_idx
-
-                    # Reset slice to middle
-                    state['slice_idx'] = num_slices // 2
-                    slider.set_val(state['slice_idx'])
-
-                    update(slider.val)
-
-                except ValueError:
-                    print("Please enter a valid integer.")
-
-            text_box_series.on_submit(on_series_submit)
-
-            # Add series info text
-            series_info = f"Available series (0-{num_series - 1}):\n"
-            for i, name in enumerate(names):
-                series_info += f"  {i}: {name}\n"
-
-            fig.text(0.02, 0.95, series_info, fontsize=8, verticalalignment='top',
-                    family='monospace', bbox=dict(boxstyle='round', facecolor='wheat', alpha=0.3))
 
         plt.tight_layout(rect=[0, 0.05, 1, 0.96])
         plt.show()

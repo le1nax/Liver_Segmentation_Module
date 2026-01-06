@@ -51,14 +51,14 @@ Examples:
     parser.add_argument(
         "--output_dir",
         type=str,
-        default="inference_output",
-        help="Inference output directory (default: inference_output)"
+        default=str(Path(__file__).parent / "inference_output"),
+        help="Inference output directory (default: <script_dir>/inference_output)"
     )
 
     parser.add_argument(
         "--patient_id",
         type=str,
-        default=None,
+        default="0000016749",
         help="Specific patient ID to visualize (e.g., 0000016749)"
     )
 

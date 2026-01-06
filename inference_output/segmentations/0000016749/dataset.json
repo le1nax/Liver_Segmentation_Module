@@ -1,0 +1,13 @@
+{
+    "channel_names": {
+        "0": "zscore"
+    },
+    "labels": {
+        "background": 0,
+        "liver": 1,
+        "liver_no_parenchym": 2,
+        "spleen": 3
+    },
+    "numTraining": 132,
+    "file_ending": ".nii.gz"
+}

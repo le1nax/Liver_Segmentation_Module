@@ -46,22 +46,22 @@ Examples:
     parser.add_argument(
         "--patient_data_dir",
         type=str,
-        default="patient_data_test/0000016749",
-        help="Directory containing patient DICOM data (default: patient_data_test)"
+        default=str(Path(__file__).parent / "patient_data_test"),
+        help="Directory containing patient DICOM data (default: <script_dir>/patient_data_test)"
     )
 
     parser.add_argument(
         "--model_dir",
         type=str,
-        default="/home/dgeiger/work/scratch/WB/nnUNet_results/Dataset043_LiverMriDichotomeFinal/nnUNetTrainer__nnUNetResEncUNetXLPlans__3d_fullres",
+        default="/home/homesOnMaster/dgeiger/WB/nnUnet_t2liver/full_results/nnUNetTrainer__nnUNetResEncUNetXLPlans__3d_fullres",
         help="Full path to model configuration directory"
     )
 
     parser.add_argument(
         "--output_dir",
         type=str,
-        default="inference_output",
-        help="Directory to save inference results (default: inference_output)"
+        default=str(Path(__file__).parent / "inference_output"),
+        help="Directory to save inference results (default: <script_dir>/inference_output)"
     )
 
     parser.add_argument(

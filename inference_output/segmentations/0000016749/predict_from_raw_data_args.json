@@ -1,0 +1,17 @@
+{
+    "folder_with_segs_from_prev_stage": null,
+    "list_of_lists_or_source_folder": [
+        [
+            "/home/homesOnMaster/dgeiger/repos/Liver_Segmentation_Module/inference_output/preprocessed/0000016749_MR_mDIXONQuant_BH_0000.nii.gz"
+        ]
+    ],
+    "num_parts": 1,
+    "num_processes_preprocessing": 2,
+    "num_processes_segmentation_export": 2,
+    "output_folder_or_list_of_truncated_output_files": [
+        "/home/homesOnMaster/dgeiger/repos/Liver_Segmentation_Module/inference_output/segmentations/0000016749/0000016749_MR_mDIXONQuant_BH_seg.nii.gz"
+    ],
+    "overwrite": true,
+    "part_id": 0,
+    "save_probabilities": false
+}
